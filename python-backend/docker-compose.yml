@@ -1,0 +1,30 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: techgazette_postgres
+    restart: always
+    environment:
+      POSTGRES_DB: techgazette_db
+      POSTGRES_USER: gazette_admin
+      POSTGRES_PASSWORD: supersecretpassword123
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql
+
+  api:
+    build: .
+    container_name: techgazette_fastapi
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://gazette_admin:supersecretpassword123@db:5432/techgazette_db
+    depends_on:
+      - db
+
+volumes:
+  pgdata:

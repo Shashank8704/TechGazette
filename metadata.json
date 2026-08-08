@@ -1,0 +1,6 @@
+{
+  "name": "TechGazette & Career Hub",
+  "description": "Editorial newspaper dashboard, live tech news aggregator, and ECE & IT job skill-matching hub.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

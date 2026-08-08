@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@layer utilities {
+  .font-serif {
+    font-family: 'Playfair Display', Georgia, serif;
+  }
+  .font-sans {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  }
+  .font-mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .newspaper-divider {
+    border-top: 4px double #1a1a1a;
+  }
+  .newspaper-divider-thin {
+    border-top: 2px double #1a1a1a;
+  }
+  .job-card {
+    transition: background-color 0.15s ease, transform 0.15s ease;
+  }
+  .job-card:hover {
+    background-color: #f1f0ea;
+  }
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: #F8F7F2;
+  color: #1a1a1a;
+  margin: 0;
+  padding: 0;
+}
+
+/* Custom Scrollbar for Newspaper High Density theme */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f0ea;
+}
+::-webkit-scrollbar-thumb {
+  background: #1a1a1a;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #333;
+}
+
+

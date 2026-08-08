@@ -1,0 +1,56 @@
+{
+  "entities": {
+    "user_profiles": {
+      "title": "User Profiles",
+      "description": "User profile preferences, selected skills, target role, and domain.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "User UID matching auth.uid" },
+        "name": { "type": "string", "description": "Full name of candidate" },
+        "email": { "type": "string", "description": "Email address" },
+        "targetRole": { "type": "string", "description": "Target job title or role" },
+        "domain": { "type": "string", "enum": ["ECE", "IT", "BOTH"], "description": "Selected engineering domain" },
+        "selectedSkills": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "List of technical skills selected by user"
+        },
+        "updatedAt": { "type": "string", "description": "ISO timestamp of last update" }
+      },
+      "required": ["id", "name", "email", "selectedSkills"]
+    },
+    "saved_jobs": {
+      "title": "Saved Jobs",
+      "description": "Jobs saved or bookmarked by users.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Firestore document ID" },
+        "userId": { "type": "string", "description": "Auth UID of the owner" },
+        "jobId": { "type": "string", "description": "Unique job posting ID" },
+        "title": { "type": "string", "description": "Job title" },
+        "company": { "type": "string", "description": "Company name" },
+        "location": { "type": "string", "description": "Job location" },
+        "salaryRange": { "type": "string", "description": "Salary range" },
+        "domain": { "type": "string", "description": "Domain" },
+        "originUrl": { "type": "string", "description": "Link to origin job listing" },
+        "savedAt": { "type": "string", "description": "ISO timestamp when saved" }
+      },
+      "required": ["userId", "jobId", "title", "company"]
+    },
+    "bookmarked_articles": {
+      "title": "Bookmarked Articles",
+      "description": "News articles saved by users.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Firestore document ID" },
+        "userId": { "type": "string", "description": "Auth UID of the owner" },
+        "articleId": { "type": "string", "description": "Article ID" },
+        "title": { "type": "string", "description": "Article title" },
+        "source": { "type": "string", "description": "News source" },
+        "originUrl": { "type": "string", "description": "Article URL" },
+        "savedAt": { "type": "string", "description": "ISO timestamp when saved" }
+      },
+      "required": ["userId", "articleId", "title"]
+    }
+  }
+}
