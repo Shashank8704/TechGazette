@@ -261,13 +261,37 @@ export const JobMatrixView: React.FC<JobMatrixViewProps> = ({
 
       {/* Job Feed Cards */}
       <div className="space-y-4">
-        {filteredJobs.length === 0 ? (
+        {jobs.length === 0 ? (
+          <div className="bg-white border-2 border-black p-8 text-center space-y-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+            <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-yellow-400 text-black border-2 border-black">
+              <RefreshCw className="h-6 w-6 animate-spin" />
+            </div>
+            <div>
+              <p className="font-serif text-lg font-black text-black">
+                AI Agent is scanning the web for fresh openings... Check back shortly!
+              </p>
+              <p className="text-xs text-slate-700 font-mono mt-1">
+                Grounding live fresher requisitions across ECE (VLSI/Embedded), Software Engineering, and AI/Data Science.
+              </p>
+            </div>
+            {onRefreshPipeline && (
+              <button
+                onClick={onRefreshPipeline}
+                disabled={isRefreshing}
+                className="inline-flex items-center gap-2 bg-black text-[#F8F7F2] border-2 border-black px-5 py-2 text-xs font-bold font-mono uppercase tracking-wider hover:bg-slate-800 cursor-pointer shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-yellow-400' : ''}`} />
+                <span>{isRefreshing ? 'Scanning Live Web...' : 'Trigger Live AI Agent Scan'}</span>
+              </button>
+            )}
+          </div>
+        ) : filteredJobs.length === 0 ? (
           <div className="bg-white border border-black p-8 text-center shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">
             <p className="font-serif text-base font-bold text-black">No matching jobs found for your search filters.</p>
-            <p className="mt-1 text-xs text-slate-600">Try clearing search terms or lowering match threshold.</p>
+            <p className="mt-1 text-xs text-slate-600 font-mono">Try clearing search terms or lowering match threshold.</p>
             <button
               onClick={() => { setSearchQuery(''); setSelectedWorkType('ALL'); setMinMatchThreshold(0); }}
-              className="mt-4 bg-black text-[#F8F7F2] px-4 py-2 text-xs font-bold uppercase tracking-wider border border-black"
+              className="mt-4 bg-black text-[#F8F7F2] px-4 py-2 text-xs font-bold uppercase tracking-wider border border-black cursor-pointer"
             >
               Reset Filters
             </button>

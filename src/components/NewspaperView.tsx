@@ -85,8 +85,33 @@ export const NewspaperView: React.FC<NewspaperViewProps> = ({
         </div>
       </div>
 
-      {/* Main Front Page Lead Hero Story */}
-      {leadStory && (
+      {/* Main Editorial Articles Section */}
+      {articles.length === 0 ? (
+        <div className="bg-white border-2 border-black p-8 text-center space-y-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+          <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-400 text-black border-2 border-black">
+            <RefreshCw className="h-6 w-6 animate-spin" />
+          </div>
+          <div>
+            <p className="font-serif text-lg font-black text-black">
+              AI Ingestion Pipeline is syncing live dispatches from IEEE, Hacker News, TechCrunch & Google News...
+            </p>
+            <p className="text-xs text-slate-700 font-mono mt-1">
+              Parsing semiconductor, VLSI, software engineering, and AI breaking dispatches. Check back shortly!
+            </p>
+          </div>
+          <button
+            onClick={onRefreshPipeline}
+            disabled={isRefreshing}
+            className="inline-flex items-center gap-2 bg-black text-[#F8F7F2] border-2 border-black px-5 py-2 text-xs font-bold font-mono uppercase tracking-wider hover:bg-slate-800 cursor-pointer shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-yellow-400' : ''}`} />
+            <span>{isRefreshing ? 'Syncing Live Wire...' : 'Force Trigger Live RSS Fetch'}</span>
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Main Front Page Lead Hero Story */}
+          {leadStory && (
         <article
           id={`lead-article-${leadStory.id}`}
           className="group relative bg-white border border-black p-6 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-[#f1f0ea] transition-all"
@@ -289,6 +314,8 @@ export const NewspaperView: React.FC<NewspaperViewProps> = ({
           </article>
         ))}
       </div>
+        </>
+      )}
     </div>
   );
 };

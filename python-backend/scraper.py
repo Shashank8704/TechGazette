@@ -1,60 +1,63 @@
-import feedparser
-import httpx
-from bs4 import BeautifulSoup
-import logging
-from typing import List, Dict, Any
+import os
+import json
+from google import genai
+from google.genai import types
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("scraper_pipeline")
-
-ECE_KEYWORDS = ["verilog", "systemverilog", "vhdl", "rtos", "embedded", "vlsi", "semiconductor", "risc-v", "pcb", "gaafet", "microcontroller", "fpga", "asic", "dsp", "ieee"]
-IT_KEYWORDS = ["python", "react", "fastapi", "docker", "kubernetes", "aws", "postgresql", "node", "typescript", "microservices", "webassembly"]
-DATA_AI_KEYWORDS = ["pytorch", "tensorflow", "cuda", "tinyml", "neural network", "llm", "deep learning", "opencv", "ai agent"]
-
-RSS_FEEDS = [
-    {"name": "IEEE Spectrum", "url": "https://spectrum.ieee.org/rss/index.xml", "default_domain": "ECE"},
-    {"name": "EE Times", "url": "https://www.eetimes.com/feed/", "default_domain": "ECE"},
-    {"name": "TechCrunch", "url": "https://techcrunch.com/feed/", "default_domain": "IT"},
-    {"name": "Hacker News Top", "url": "https://news.ycombinator.com/rss", "default_domain": "IT"}
-]
-
-def classify_content(text: string) -> str:
-    text_lower = text.lower()
-    if any(k in text_lower for k in DATA_AI_KEYWORDS):
-        return "DATA_AI"
-    if any(k in text_lower for k in ECE_KEYWORDS):
-        return "ECE"
-    return "IT"
-
-async def fetch_rss_news() -> List[Dict[str, Any]]:
-    articles = []
-    async with httpx.AsyncClient(timeout=10.0, headers={"User-Agent": "TechGazette-PythonScraper/2.0"}) as client:
-        for feed_info in RSS_FEEDS:
-            try:
-                response = await client.get(feed_info["url"])
-                parsed = feedparser.parse(response.text)
-                
-                for entry in parsed.entries[:5]:
-                    title = getattr(entry, "title", "Untitled Article")
-                    link = getattr(entry, "link", "")
-                    summary = getattr(entry, "summary", "")
-                    
-                    # Clean HTML tags using BeautifulSoup
-                    soup = BeautifulSoup(summary, "html.parser")
-                    clean_text = soup.get_text()
-                    
-                    domain = classify_content(f"{title} {clean_text}")
-                    
-                    articles.append({
-                        "title": title,
-                        "origin_url": link,
-                        "summary": clean_text[:280] + "..." if len(clean_text) > 280 else clean_text,
-                        "domain": domain,
-                        "source_name": feed_info["name"],
-                        "published_at": getattr(entry, "published", None)
-                    })
-            except Exception as e:
-                logger.error(f"Error scraping {feed_info['name']}: {e}")
+def run_job_scouting_agent():
+    print("[Python Agent] Executing Fresher Job Scouting AI Agent with Gemini + Google Search Grounding...")
     
-    logger.info(f"Scraped {len(articles)} total articles across feeds.")
-    return articles
+    client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+    
+    prompt = """You are an autonomous Fresher Job Scouting AI Agent for TechGazette.
+Your objective is to find real, active, entry-level job opportunities across India and return structured data.
+
+Search Google for recent job postings (posted in the past 24-48 hours) using these target search queries:
+1. "VLSI fresher job openings India 2025 2026"
+2. "Embedded systems engineer fresher hiring India"
+3. "Graduate engineer trainee hardware electronics"
+4. "Junior software engineer 0-1 years experience hiring India"
+5. "Fresher software developer off-campus drive"
+
+Strictly Discard:
+- Any role requiring 2+ years of mandatory experience.
+- Unverified third-party spam or generic course advertisements.
+- Placeholder or fabricated data. Every entry must be a real company and role found via search.
+
+Return ONLY a valid JSON array matching this exact output schema:
+[
+  {
+    "id": "slug-or-uuid",
+    "title": "Exact Role Title",
+    "company": "Company Name",
+    "location": "City, Country or Remote",
+    "category": "VLSI / Embedded" or "IT / Software",
+    "experience": "0-1 Years",
+    "skills": ["Skill1", "Skill2", "Skill3"],
+    "eligibility": "B.Tech / BE / MCA (ECE, CSE, EEE)",
+    "salary": "Disclosed CTC or 'Not Disclosed'",
+    "applyUrl": "Direct careers page or job portal link",
+    "postedAt": "YYYY-MM-DD"
+  }
+]
+"""
+
+    try:
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                tools=[{"google_search": {}}],
+                response_mime_type="application/json",
+            ),
+        )
+        
+        jobs = json.loads(response.text)
+        print(f"[Python Agent] Successfully scouted {len(jobs)} active fresher job openings.")
+        return jobs
+    except Exception as e:
+        print(f"[Python Agent Error] Failed to run scouting agent: {e}")
+        return []
+
+if __name__ == "__main__":
+    jobs = run_job_scouting_agent()
+    print(json.dumps(jobs, indent=2))

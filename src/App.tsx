@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { DomainType, ViewMode, UserProfile, NewsArticle, JobPosting } from './types';
-import { INITIAL_NEWS_ARTICLES, INITIAL_JOB_POSTINGS } from './data/mockData';
 import { Header } from './components/Header';
 import { NewspaperView } from './components/NewspaperView';
 import { JobMatrixView } from './components/JobMatrixView';
@@ -22,8 +21,8 @@ function AppContent() {
   const [currentDomain, setCurrentDomain] = useState<DomainType>('ALL');
   const [viewMode, setViewMode] = useState<ViewMode>('newspaper');
   
-  const [articles, setArticles] = useState<NewsArticle[]>(INITIAL_NEWS_ARTICLES);
-  const [jobs, setJobs] = useState<JobPosting[]>(INITIAL_JOB_POSTINGS);
+  const [articles, setArticles] = useState<NewsArticle[]>([]);
+  const [jobs, setJobs] = useState<JobPosting[]>([]);
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);

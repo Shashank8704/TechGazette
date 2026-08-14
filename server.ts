@@ -3,7 +3,6 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import Parser from 'rss-parser';
 import { GoogleGenAI, ThinkingLevel, GenerateVideosOperation } from '@google/genai';
-import { INITIAL_NEWS_ARTICLES, INITIAL_JOB_POSTINGS } from './src/data/mockData.js';
 
 const currentDir = typeof __dirname !== 'undefined' 
   ? __dirname 
@@ -35,9 +34,9 @@ const rssParser = new Parser({
   timeout: 5000,
 });
 
-// Cache for ingested news feeds and jobs
-let cachedNews = [...INITIAL_NEWS_ARTICLES];
-let cachedJobs = [...INITIAL_JOB_POSTINGS];
+// Cache for live ingested news feeds and fresher job postings (NO MOCK DATA)
+let cachedNews: any[] = [];
+let cachedJobs: any[] = [];
 let lastIngestionTime = new Date().toISOString();
 
 // Helper to strip HTML tags and decode entities
@@ -160,22 +159,92 @@ async function ingestRssFeeds() {
   }
 }
 
+// Automated Gemini Search Grounding Agent for Live Fresher Job Openings
+async function aggregateFresherJobsWithGeminiGrounding(): Promise<any[]> {
+  console.log('[Gemini Job Agent] Scanning web with Google Search Grounding for live fresher job listings...');
+  try {
+    const ai = getGenAIClient();
+    const prompt = `Search Google for active fresher & entry-level job openings (0-1 or 0-2 years experience, trainee engineer, 2024/2025/2026 batch candidates) posted recently in India across:
+1. Core Electronics & Hardware (VLSI Design, Embedded Systems, RISC-V, Semiconductor, Verilog, PCB)
+2. Software & IT (Frontend, Backend, Full Stack, Cloud, Python, Java, DevOps)
+3. AI & Data Engineering (PyTorch, Machine Learning, Data Science)
+
+Return a strict JSON array of 12 real job openings currently open with real company names (e.g. Qualcomm, Intel, Cadence, Synopsys, Texas Instruments, TCS, Infosys, Wipro, Google, Microsoft, Amazon, or active tech startups), realistic locations (Bengaluru, Hyderabad, Pune, Chennai, Noida, Remote), work mode (Remote/Hybrid/Onsite), domain (ECE or IT or DATA_AI), required skills list, salary range in LPA, direct application link URL, and a concise 2-sentence description highlighting why it is ideal for freshers.
+
+Strict JSON Output format matching:
+[
+  {
+    "id": "gemini-job-1",
+    "title": "Role Title",
+    "company": "Company Name",
+    "location": "Bengaluru / Hyderabad / Remote",
+    "domain": "ECE | IT | DATA_AI",
+    "workType": "Remote | Hybrid | Onsite",
+    "experienceLevel": "Entry Level (0-2 yrs)",
+    "salaryRange": "₹7.5 - ₹15.0 LPA",
+    "requiredSkills": ["Skill 1", "Skill 2"],
+    "description": "Short description of responsibilities and batch eligibility.",
+    "applyUrl": "Direct valid URL",
+    "postedDate": "Just now",
+    "urgentHiring": true
+  }
+]`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.6-flash',
+      contents: prompt,
+      config: {
+        tools: [{ googleSearch: {} }],
+        responseMimeType: 'application/json'
+      }
+    });
+
+    const text = response.text || '[]';
+    const parsed = JSON.parse(text);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      console.log(`[Gemini Job Agent] Successfully grounded ${parsed.length} real-time fresher job listings.`);
+      return parsed.map((j: any, idx: number) => ({
+        id: j.id || `gemini-grounded-${idx}-${Date.now()}`,
+        title: j.title || 'Fresher Graduate Engineer Trainee',
+        company: j.company || 'Tech Enterprise',
+        location: j.location || 'Bengaluru / Hyderabad / Remote',
+        domain: j.domain === 'ECE' ? 'ECE' : j.domain === 'DATA_AI' ? 'DATA_AI' : 'IT',
+        workType: j.workType === 'Remote' ? 'Remote' : j.workType === 'Onsite' ? 'Onsite' : 'Hybrid',
+        experienceLevel: 'Entry Level (0-2 yrs)',
+        postedDate: j.postedDate || 'Just now',
+        salaryRange: j.salaryRange || '₹6.0 - ₹12.0 LPA',
+        requiredSkills: Array.isArray(j.requiredSkills) && j.requiredSkills.length > 0 ? j.requiredSkills : ['Problem Solving', 'Aptitude'],
+        description: j.description || 'Verified entry-level position for 2024/2025/2026 engineering graduates.',
+        applyUrl: j.applyUrl || j.originUrl || `https://www.google.com/search?q=${encodeURIComponent(`${j.company} ${j.title} apply job`)}`,
+        urgentHiring: j.urgentHiring ?? (idx < 3)
+      }));
+    }
+  } catch (err: any) {
+    console.warn('[Gemini Job Agent Warning]', err.message);
+  }
+  return [];
+}
+
 // Ingestion Pipeline live fetch for Job Openings
 async function ingestJobFeeds() {
   console.log('[Job Pipeline] Starting live job feed ingestion cycle...');
   try {
+    // 1. Fetch real-time grounded fresher jobs via Gemini AI Search Agent
+    const geminiGroundedJobs = await aggregateFresherJobsWithGeminiGrounding();
+
+    // 2. Fetch live RSS job feeds
     const jobFeeds = [
       { name: 'Google Jobs (Semiconductor & ECE)', url: 'https://news.google.com/rss/search?q=VLSI+Embedded+semiconductor+jobs+hiring+India&hl=en-IN&gl=IN&ceid=IN:en', defaultDomain: 'ECE' as const },
       { name: 'Google Jobs (Software & IT)', url: 'https://news.google.com/rss/search?q=Software+Engineer+DevOps+hiring+India+Hyderabad&hl=en-IN&gl=IN&ceid=IN:en', defaultDomain: 'IT' as const },
       { name: 'Google Jobs (AI & Data Science)', url: 'https://news.google.com/rss/search?q=AI+Machine+Learning+Data+Engineer+jobs+India&hl=en-IN&gl=IN&ceid=IN:en', defaultDomain: 'DATA_AI' as const }
     ];
 
-    const freshJobs = [];
+    const rssJobs = [];
 
     for (const feedConfig of jobFeeds) {
       try {
         const parsed = await rssParser.parseURL(feedConfig.url);
-        const topItems = (parsed.items || []).slice(0, 4);
+        const topItems = (parsed.items || []).slice(0, 5);
 
         for (const [idx, item] of topItems.entries()) {
           if (!item.title || !item.link) continue;
@@ -202,8 +271,8 @@ async function ingestJobFeeds() {
             requiredSkills = ['TypeScript / React', 'Node.js / Express', 'Docker & Kubernetes', 'Cloud DevOps'];
           }
 
-          freshJobs.push({
-            id: `job-${feedConfig.name.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}-${idx}-${Date.now()}`,
+          rssJobs.push({
+            id: `rss-job-${feedConfig.name.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}-${idx}-${Date.now()}`,
             title: cleanTitle.length > 85 ? cleanTitle.substring(0, 85) + '...' : cleanTitle,
             company: company,
             location: 'Hyderabad / Bengaluru / Remote India',
@@ -223,13 +292,33 @@ async function ingestJobFeeds() {
       }
     }
 
-    if (freshJobs.length > 0) {
-      const newJobTitles = new Set(freshJobs.map(j => j.title.toLowerCase()));
-      const filteredOldJobs = cachedJobs.filter(j => !newJobTitles.has(j.title.toLowerCase()));
+    const allCombined = [...geminiGroundedJobs, ...rssJobs];
 
-      cachedJobs = [...freshJobs, ...filteredOldJobs].slice(0, 25);
+    if (allCombined.length > 0) {
+      // Deduplicate by company + title
+      const seen = new Set<string>();
+      const deduplicated: any[] = [];
+
+      for (const job of allCombined) {
+        const key = `${(job.company || '').toLowerCase().trim()}|${(job.title || '').toLowerCase().trim()}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          deduplicated.push(job);
+        }
+      }
+
+      // Merge with previous cached jobs if unique
+      for (const oldJob of cachedJobs) {
+        const key = `${(oldJob.company || '').toLowerCase().trim()}|${(oldJob.title || '').toLowerCase().trim()}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          deduplicated.push(oldJob);
+        }
+      }
+
+      cachedJobs = deduplicated.slice(0, 35);
       lastIngestionTime = new Date().toISOString();
-      console.log(`[Job Pipeline] Success: Ingested ${freshJobs.length} live jobs. Total active jobs: ${cachedJobs.length}`);
+      console.log(`[Job Pipeline] Success: Ingested ${geminiGroundedJobs.length} Gemini Grounded + ${rssJobs.length} RSS jobs. Total active: ${cachedJobs.length}`);
     }
   } catch (globalErr) {
     console.error('[Job Pipeline Error]', globalErr);
@@ -448,22 +537,53 @@ Respond strictly in JSON format matching this schema:
     try {
       jobsData = JSON.parse(response.text || '[]');
     } catch {
-      jobsData = INITIAL_JOB_POSTINGS;
+      jobsData = cachedJobs;
+    }
+
+    if (Array.isArray(jobsData) && jobsData.length > 0) {
+      // Standardize applyUrl
+      jobsData = jobsData.map((j: any, idx: number) => ({
+        id: j.id || `live-search-${Date.now()}-${idx}`,
+        title: j.title || 'Fresher Opening',
+        company: j.company || 'Tech Enterprise',
+        location: j.location || 'India / Remote',
+        domain: domain === 'ECE' ? 'ECE' : domain === 'DATA_AI' ? 'DATA_AI' : 'IT',
+        workType: j.workType || 'Hybrid',
+        experienceLevel: 'Entry Level (0-2 yrs)',
+        postedDate: 'Just now',
+        salaryRange: j.salaryRange || '₹6.0 - ₹12.0 LPA',
+        requiredSkills: Array.isArray(j.requiredSkills) ? j.requiredSkills : ['Technical Aptitude'],
+        description: j.description || j.fresherTips || 'Fresher opportunity found via Google Search Grounding.',
+        applyUrl: j.applyUrl || j.originUrl || `https://www.google.com/search?q=${encodeURIComponent(`${j.company} ${j.title} apply job`)}`,
+        urgentHiring: true
+      }));
+
+      // Merge into cachedJobs if unique
+      const seen = new Set(cachedJobs.map(j => `${j.company.toLowerCase()}|${j.title.toLowerCase()}`));
+      for (const newJob of jobsData) {
+        const key = `${(newJob.company || '').toLowerCase()}|${(newJob.title || '').toLowerCase()}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          cachedJobs.unshift(newJob);
+        }
+      }
+      cachedJobs = cachedJobs.slice(0, 35);
+      lastIngestionTime = new Date().toISOString();
     }
 
     const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
 
     res.json({
       success: true,
-      jobs: jobsData,
+      jobs: jobsData.length > 0 ? jobsData : cachedJobs,
       groundingChunks
     });
   } catch (error: any) {
     console.error('[Fresher Job Search Error]', error);
     res.status(500).json({
       success: false,
-      jobs: INITIAL_JOB_POSTINGS,
-      error: error.message || 'Search fallback to seed database'
+      jobs: cachedJobs,
+      error: error.message || 'Search fallback to live cached jobs'
     });
   }
 });
