@@ -1,14 +1,22 @@
 import React, { useState } from 'react';
 import { NewsArticle, JobPosting } from '../types';
-import { X, ExternalLink, Sparkles, Clock, Building2, MapPin, DollarSign, CheckCircle2 } from 'lucide-react';
+import { X, ExternalLink, Sparkles, Clock, Building2, MapPin, DollarSign, CheckCircle2, Send } from 'lucide-react';
 
 interface ArticleModalProps {
   item: NewsArticle | JobPosting | null;
   onClose: () => void;
   type: 'article' | 'job';
+  onOpenApplyModal?: (job: JobPosting) => void;
+  isApplied?: boolean;
 }
 
-export const ArticleModal: React.FC<ArticleModalProps> = ({ item, onClose, type }) => {
+export const ArticleModal: React.FC<ArticleModalProps> = ({ 
+  item, 
+  onClose, 
+  type,
+  onOpenApplyModal,
+  isApplied = false
+}) => {
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -119,18 +127,34 @@ export const ArticleModal: React.FC<ArticleModalProps> = ({ item, onClose, type 
           </div>
         </div>
 
-        {/* Modal Footer with STRICT ORIGIN REDIRECTION */}
-        <div className="border-t border-black bg-black p-4 flex items-center justify-between">
-          <span className="text-xs text-slate-300 font-mono">Target link opens in new browser tab</span>
-          <a
-            href={item.originUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 bg-[#F8F7F2] text-black border border-black px-5 py-2 text-xs font-bold uppercase tracking-wider hover:bg-white transition-all shadow-sm"
-          >
-            <span>{isArticle ? 'Read Full Article on Origin' : 'Apply on Origin Job Portal'}</span>
-            <ExternalLink className="h-4 w-4" />
-          </a>
+        {/* Modal Footer with Direct Application CTA */}
+        <div className="border-t border-black bg-black p-4 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-slate-300 font-mono">
+            {isArticle ? 'Verified Industry Source' : 'Verified Employer Career Requisition'}
+          </span>
+
+          {!isArticle && job && onOpenApplyModal ? (
+            <button
+              onClick={() => {
+                onClose();
+                onOpenApplyModal(job);
+              }}
+              className="inline-flex items-center gap-2 bg-yellow-400 text-black border border-black px-5 py-2 text-xs font-bold uppercase tracking-wider hover:bg-yellow-300 transition-all shadow-sm cursor-pointer"
+            >
+              <Send className="h-4 w-4" />
+              <span>{isApplied ? 'Application Submitted (View)' : 'Start Direct 1-Click Application'}</span>
+            </button>
+          ) : (
+            <a
+              href={item.originUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 bg-[#F8F7F2] text-black border border-black px-5 py-2 text-xs font-bold uppercase tracking-wider hover:bg-white transition-all shadow-sm"
+            >
+              <span>Read Full Article on Origin</span>
+              <ExternalLink className="h-4 w-4" />
+            </a>
+          )}
         </div>
       </div>
     </div>

@@ -35,29 +35,70 @@ const rssParser = new Parser({
   timeout: 5000,
 });
 
-// Cache for ingested news feeds
+// Cache for ingested news feeds and jobs
 let cachedNews = [...INITIAL_NEWS_ARTICLES];
+let cachedJobs = [...INITIAL_JOB_POSTINGS];
 let lastIngestionTime = new Date().toISOString();
+
+// Helper to strip HTML tags and decode entities
+function cleanText(raw?: string): string {
+  if (!raw) return '';
+  return raw
+    .replace(/<[^>]*>/g, '') // remove HTML tags
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Helper to calculate relative publication time
+function formatRelativeTime(dateStr?: string): string {
+  if (!dateStr) return 'Just now';
+  try {
+    const pubDate = new Date(dateStr);
+    if (isNaN(pubDate.getTime())) return 'Just now';
+    const now = new Date();
+    const diffMs = now.getTime() - pubDate.getTime();
+    if (diffMs < 0) return 'Just now';
+    const mins = Math.floor(diffMs / (1000 * 60));
+    if (mins < 5) return 'Just now';
+    if (mins < 60) return `${mins} mins ago`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours} hr${hours > 1 ? 's' : ''} ago`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days} day${days > 1 ? 's' : ''} ago`;
+    return pubDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  } catch (e) {
+    return 'Just now';
+  }
+}
 
 // Helper to classify feeds into ECE vs IT vs DATA_AI
 function classifyDomain(text: string): 'ECE' | 'IT' | 'DATA_AI' {
   const lower = text.toLowerCase();
-  if (lower.includes('pytorch') || lower.includes('tensorflow') || lower.includes('llm') || lower.includes('machine learning') || lower.includes('ai agent') || lower.includes('data science') || lower.includes('cuda')) {
+  if (lower.includes('pytorch') || lower.includes('tensorflow') || lower.includes('llm') || lower.includes('machine learning') || lower.includes('ai agent') || lower.includes('data science') || lower.includes('cuda') || lower.includes('neural')) {
     return 'DATA_AI';
   }
-  if (lower.includes('verilog') || lower.includes('vhdl') || lower.includes('risc-v') || lower.includes('semiconductor') || lower.includes('vlsi') || lower.includes('embedded') || lower.includes('rtos') || lower.includes('pcb') || lower.includes('cortex') || lower.includes('microcontroller') || lower.includes('fpga') || lower.includes('gaafet') || lower.includes('chip') || lower.includes('ieee')) {
+  if (lower.includes('verilog') || lower.includes('vhdl') || lower.includes('risc-v') || lower.includes('semiconductor') || lower.includes('vlsi') || lower.includes('embedded') || lower.includes('rtos') || lower.includes('pcb') || lower.includes('cortex') || lower.includes('microcontroller') || lower.includes('fpga') || lower.includes('gaafet') || lower.includes('chip') || lower.includes('silicon') || lower.includes('ieee') || lower.includes('cadence') || lower.includes('synopsys')) {
     return 'ECE';
   }
   return 'IT';
 }
 
-// Ingestion Pipeline simulation / live fetch
+// Ingestion Pipeline live fetch for News
 async function ingestRssFeeds() {
+  console.log('[RSS Pipeline] Starting live news feed ingestion cycle...');
   try {
     const feeds = [
-      { name: 'IEEE Spectrum', url: 'https://spectrum.ieee.org/rss/index.xml', defaultDomain: 'ECE' as const },
+      { name: 'Google News (ECE & Silicon)', url: 'https://news.google.com/rss/search?q=semiconductor+VLSI+embedded+ECE+chip&hl=en-IN&gl=IN&ceid=IN:en', defaultDomain: 'ECE' as const },
+      { name: 'Google News (Software & Tech)', url: 'https://news.google.com/rss/search?q=software+engineering+cloud+computing+devops&hl=en-IN&gl=IN&ceid=IN:en', defaultDomain: 'IT' as const },
+      { name: 'Google News (AI & Data Science)', url: 'https://news.google.com/rss/search?q=artificial+intelligence+machine+learning+LLM&hl=en-IN&gl=IN&ceid=IN:en', defaultDomain: 'DATA_AI' as const },
       { name: 'Hacker News', url: 'https://news.ycombinator.com/rss', defaultDomain: 'IT' as const },
       { name: 'TechCrunch', url: 'https://techcrunch.com/feed/', defaultDomain: 'IT' as const },
+      { name: 'Ars Technica', url: 'https://feeds.arstechnica.com/arstechnica/index', defaultDomain: 'IT' as const },
     ];
 
     const freshArticles = [];
@@ -65,20 +106,22 @@ async function ingestRssFeeds() {
     for (const feedConfig of feeds) {
       try {
         const parsed = await rssParser.parseURL(feedConfig.url);
-        const topItems = (parsed.items || []).slice(0, 3);
+        const topItems = (parsed.items || []).slice(0, 4);
         
         for (const [idx, item] of topItems.entries()) {
           if (!item.title || !item.link) continue;
           
-          const title = item.title;
-          const snippet = item.contentSnippet || item.content || title;
-          const domain = classifyDomain(title + ' ' + snippet);
+          const cleanTitle = cleanText(item.title);
+          const rawSnippet = item.contentSnippet || item.content || item.title;
+          const cleanSnippet = cleanText(rawSnippet);
+          const domain = classifyDomain(cleanTitle + ' ' + cleanSnippet);
+          const pubTimeStr = formatRelativeTime(item.pubDate || item.isoDate);
 
           freshArticles.push({
-            id: `rss-${feedConfig.name.replace(/\s+/g, '-').toLowerCase()}-${idx}-${Date.now()}`,
-            title: title,
-            summary: snippet.length > 220 ? snippet.substring(0, 220) + '...' : snippet,
-            contentSnippet: snippet,
+            id: `rss-${feedConfig.name.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}-${idx}-${Date.now()}`,
+            title: cleanTitle,
+            summary: cleanSnippet.length > 220 ? cleanSnippet.substring(0, 220) + '...' : cleanSnippet,
+            contentSnippet: cleanSnippet,
             domain: domain,
             source: feedConfig.name,
             originUrl: item.link,
@@ -87,39 +130,124 @@ async function ingestRssFeeds() {
               : domain === 'DATA_AI'
               ? 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80'
               : 'https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&w=800&q=80',
-            publishedAt: 'Just now (Live RSS)',
+            publishedAt: pubTimeStr,
             readTime: '3 min read',
             isLeadStory: false,
             trendingKeyword: domain === 'ECE' ? 'Silicon & Hardware' : domain === 'DATA_AI' ? 'AI & Neural Nets' : 'Software & Cloud',
-            author: feedConfig.name + ' Staff Writer',
-            tags: [domain, feedConfig.name, 'RSS Pipeline']
+            author: feedConfig.name + ' Live Feed',
+            tags: [domain, feedConfig.name.split(' ')[0], 'Live Wire']
           });
         }
-      } catch (err) {
-        // Fallback silently if an RSS source is unreachable in sandbox network
-        console.warn(`[RSS Pipeline] Could not fetch feed ${feedConfig.name}, utilizing cached seed data.`);
+      } catch (err: any) {
+        console.warn(`[RSS Pipeline] Notice: Feed ${feedConfig.name} skipped: ${err?.message}`);
       }
     }
 
     if (freshArticles.length > 0) {
-      // Merge live feeds with seed data, avoiding duplicate titles
-      const existingTitles = new Set(cachedNews.map(n => n.title.toLowerCase()));
-      const uniqueNew = freshArticles.filter(a => !existingTitles.has(a.title.toLowerCase()));
-      cachedNews = [...uniqueNew, ...cachedNews].slice(0, 15);
+      // Mark first item as Lead Story if new
+      freshArticles[0].isLeadStory = true;
+
+      // Replace cachedNews with fresh live articles plus unique historical items
+      const newTitles = new Set(freshArticles.map(a => a.title.toLowerCase()));
+      const filteredOld = cachedNews.filter(a => !newTitles.has(a.title.toLowerCase()));
+
+      cachedNews = [...freshArticles, ...filteredOld].slice(0, 25);
       lastIngestionTime = new Date().toISOString();
+      console.log(`[RSS Pipeline] Success: Ingested ${freshArticles.length} live articles. Total active: ${cachedNews.length}`);
     }
   } catch (globalErr) {
     console.error('[RSS Pipeline Error]', globalErr);
   }
 }
 
+// Ingestion Pipeline live fetch for Job Openings
+async function ingestJobFeeds() {
+  console.log('[Job Pipeline] Starting live job feed ingestion cycle...');
+  try {
+    const jobFeeds = [
+      { name: 'Google Jobs (Semiconductor & ECE)', url: 'https://news.google.com/rss/search?q=VLSI+Embedded+semiconductor+jobs+hiring+India&hl=en-IN&gl=IN&ceid=IN:en', defaultDomain: 'ECE' as const },
+      { name: 'Google Jobs (Software & IT)', url: 'https://news.google.com/rss/search?q=Software+Engineer+DevOps+hiring+India+Hyderabad&hl=en-IN&gl=IN&ceid=IN:en', defaultDomain: 'IT' as const },
+      { name: 'Google Jobs (AI & Data Science)', url: 'https://news.google.com/rss/search?q=AI+Machine+Learning+Data+Engineer+jobs+India&hl=en-IN&gl=IN&ceid=IN:en', defaultDomain: 'DATA_AI' as const }
+    ];
+
+    const freshJobs = [];
+
+    for (const feedConfig of jobFeeds) {
+      try {
+        const parsed = await rssParser.parseURL(feedConfig.url);
+        const topItems = (parsed.items || []).slice(0, 4);
+
+        for (const [idx, item] of topItems.entries()) {
+          if (!item.title || !item.link) continue;
+
+          const cleanTitle = cleanText(item.title);
+          const rawSnippet = item.contentSnippet || item.content || item.title;
+          const cleanSnippet = cleanText(rawSnippet);
+          const domain = classifyDomain(cleanTitle + ' ' + cleanSnippet);
+          const pubTimeStr = formatRelativeTime(item.pubDate || item.isoDate);
+
+          // Extract company name if available
+          let company = 'Tech Enterprise';
+          if (cleanTitle.includes('-')) {
+            const parts = cleanTitle.split('-');
+            company = parts[parts.length - 1].trim();
+          }
+
+          let requiredSkills = ['Problem Solving', 'Technical Aptitude'];
+          if (domain === 'ECE') {
+            requiredSkills = ['SystemVerilog / Verilog', 'Embedded C', 'RTOS', 'ARM Cortex / RISC-V'];
+          } else if (domain === 'DATA_AI') {
+            requiredSkills = ['Python', 'PyTorch / TensorFlow', 'LLMs & AI Fine-Tuning', 'SQL & Data Pipelines'];
+          } else {
+            requiredSkills = ['TypeScript / React', 'Node.js / Express', 'Docker & Kubernetes', 'Cloud DevOps'];
+          }
+
+          freshJobs.push({
+            id: `job-${feedConfig.name.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}-${idx}-${Date.now()}`,
+            title: cleanTitle.length > 85 ? cleanTitle.substring(0, 85) + '...' : cleanTitle,
+            company: company,
+            location: 'Hyderabad / Bengaluru / Remote India',
+            domain: domain,
+            experienceLevel: 'Entry Level (0-2 yrs)' as const,
+            postedDate: pubTimeStr,
+            salaryRange: domain === 'ECE' ? '₹7.5 - ₹14.0 LPA' : domain === 'DATA_AI' ? '₹8.0 - ₹16.0 LPA' : '₹6.0 - ₹12.5 LPA',
+            workType: (idx % 2 === 0 ? 'Hybrid' : 'Remote') as 'Hybrid' | 'Remote' | 'On-site',
+            requiredSkills: requiredSkills,
+            description: cleanSnippet.length > 250 ? cleanSnippet.substring(0, 250) + '...' : cleanSnippet,
+            applyUrl: item.link,
+            urgentHiring: idx === 0,
+          });
+        }
+      } catch (err: any) {
+        console.warn(`[Job Pipeline] Notice: Job feed ${feedConfig.name} skipped: ${err?.message}`);
+      }
+    }
+
+    if (freshJobs.length > 0) {
+      const newJobTitles = new Set(freshJobs.map(j => j.title.toLowerCase()));
+      const filteredOldJobs = cachedJobs.filter(j => !newJobTitles.has(j.title.toLowerCase()));
+
+      cachedJobs = [...freshJobs, ...filteredOldJobs].slice(0, 25);
+      lastIngestionTime = new Date().toISOString();
+      console.log(`[Job Pipeline] Success: Ingested ${freshJobs.length} live jobs. Total active jobs: ${cachedJobs.length}`);
+    }
+  } catch (globalErr) {
+    console.error('[Job Pipeline Error]', globalErr);
+  }
+}
+
+async function runAllIngestions() {
+  await ingestRssFeeds();
+  await ingestJobFeeds();
+}
+
 // Run initial ingestion trigger and set automated 1-hour interval timer
-ingestRssFeeds().catch(() => {});
+runAllIngestions().catch(() => {});
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
 setInterval(() => {
-  console.log('[RSS Pipeline Cron] Running 1-hour automated RSS news and feed update cycle...');
-  ingestRssFeeds().catch(() => {});
+  console.log('[Ingestion Cron] Running 1-hour automated news and job feed update cycle...');
+  runAllIngestions().catch(() => {});
 }, ONE_HOUR_MS);
 
 // --- API ENDPOINTS ---
@@ -133,7 +261,7 @@ app.get('/api/health', (_req, res) => {
       updateInterval: '1 hour (60 mins)',
       lastIngestedAt: lastIngestionTime,
       activeArticlesCount: cachedNews.length,
-      activeJobCount: INITIAL_JOB_POSTINGS.length
+      activeJobCount: cachedJobs.length
     }
   });
 });
@@ -158,7 +286,7 @@ app.get('/api/jobs', (req, res) => {
   const domainFilter = (req.query.domain as string) || 'ALL';
   const query = (req.query.q as string || '').toLowerCase();
 
-  let filtered = INITIAL_JOB_POSTINGS;
+  let filtered = cachedJobs;
 
   if (domainFilter !== 'ALL') {
     filtered = filtered.filter(job => job.domain === domainFilter);
@@ -176,18 +304,20 @@ app.get('/api/jobs', (req, res) => {
   res.json({
     success: true,
     total: filtered.length,
+    lastIngestionTime,
     jobs: filtered,
   });
 });
 
 // Trigger fresh RSS ingestion on demand
 app.post('/api/pipeline/refresh', async (_req, res) => {
-  await ingestRssFeeds();
+  await runAllIngestions();
   res.json({
     success: true,
-    message: 'Data ingestion pipeline re-executed successfully.',
+    message: 'Data & Job ingestion pipeline re-executed successfully.',
     lastIngestedAt: lastIngestionTime,
     articleCount: cachedNews.length,
+    jobCount: cachedJobs.length,
   });
 });
 

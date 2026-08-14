@@ -11,6 +11,7 @@ import { GeminiMentorChat } from './components/GeminiMentorChat';
 import { PreferencesDrawer } from './components/PreferencesDrawer';
 import { PythonPipelineModal } from './components/PythonPipelineModal';
 import { ArticleModal } from './components/ArticleModal';
+import { ApplyJobModal } from './components/ApplyJobModal';
 import { AuthModal } from './components/AuthModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { calculateJobMatch } from './utils/skillMatcher';
@@ -26,29 +27,67 @@ function AppContent() {
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastIngestionTime, setLastIngestionTime] = useState<string | null>(null);
   const [modalItem, setModalItem] = useState<{ item: NewsArticle | JobPosting; type: 'article' | 'job' } | null>(null);
+
+  // Direct Job Application state
+  const [applyingJob, setApplyingJob] = useState<JobPosting | null>(null);
+  const [appliedJobIds, setAppliedJobIds] = useState<Set<string>>(() => {
+    try {
+      const saved = localStorage.getItem('techgazette_applied_jobs');
+      if (saved) return new Set(JSON.parse(saved));
+    } catch (e) {}
+    return new Set<string>();
+  });
+
+  const handleApplicationSubmitted = (jobId: string) => {
+    setAppliedJobIds(prev => {
+      const next = new Set(prev).add(jobId);
+      try {
+        localStorage.setItem('techgazette_applied_jobs', JSON.stringify(Array.from(next)));
+      } catch (e) {}
+      return next;
+    });
+  };
 
   // Floating Chatbot Modal state
   const [isFloatingChatOpen, setIsFloatingChatOpen] = useState(false);
   const [chatTopic, setChatTopic] = useState<string | undefined>(undefined);
 
-  // Fetch live articles from Express API endpoint
-  const fetchArticles = async (domainFilter: DomainType = currentDomain) => {
+  // Fetch live articles & jobs from Express API endpoints
+  const fetchArticlesAndJobs = async (domainFilter: DomainType = currentDomain) => {
     try {
-      const res = await fetch(`/api/news?domain=${domainFilter}`);
-      if (res.ok) {
-        const data = await res.json();
+      // 1. News
+      const resNews = await fetch(`/api/news?domain=${domainFilter}`);
+      if (resNews.ok) {
+        const data = await resNews.json();
         if (data.articles && data.articles.length > 0) {
           setArticles(data.articles);
         }
+        if (data.lastIngestionTime) {
+          setLastIngestionTime(data.lastIngestionTime);
+        }
+      }
+
+      // 2. Jobs
+      const resJobs = await fetch(`/api/jobs?domain=${domainFilter}`);
+      if (resJobs.ok) {
+        const dataJobs = await resJobs.json();
+        if (dataJobs.jobs && dataJobs.jobs.length > 0) {
+          setJobs(dataJobs.jobs);
+        }
       }
     } catch (err) {
-      console.warn('[TechGazette] Utilizing cached news data');
+      console.warn('[TechGazette] Utilizing cached news/jobs data');
     }
   };
 
   useEffect(() => {
-    fetchArticles(currentDomain);
+    fetchArticlesAndJobs(currentDomain);
+    const interval = setInterval(() => {
+      fetchArticlesAndJobs(currentDomain);
+    }, 3 * 60 * 1000); // Auto-poll every 3 minutes
+    return () => clearInterval(interval);
   }, [currentDomain]);
 
   // Save profile to Firestore and local state
@@ -93,7 +132,7 @@ function AppContent() {
     try {
       const res = await fetch('/api/pipeline/refresh', { method: 'POST' });
       if (res.ok) {
-        await fetchArticles(currentDomain);
+        await fetchArticlesAndJobs(currentDomain);
       }
     } catch (err) {
       console.error(err);
@@ -140,6 +179,7 @@ function AppContent() {
                 onSelectArticleForSummary={article => setModalItem({ item: article, type: 'article' })}
                 onRefreshPipeline={handleRefreshPipeline}
                 isRefreshing={isRefreshing}
+                lastIngestionTime={lastIngestionTime}
               />
             )}
 
@@ -151,6 +191,11 @@ function AppContent() {
                 onSelectJobForDetail={job => setModalItem({ item: job, type: 'job' })}
                 onNavigateToLearning={handleNavigateToLearning}
                 onUpdateJobsFromLiveSearch={handleUpdateJobsFromLiveSearch}
+                lastIngestionTime={lastIngestionTime}
+                onRefreshPipeline={handleRefreshPipeline}
+                isRefreshing={isRefreshing}
+                onApplyToJob={job => setApplyingJob(job)}
+                appliedJobIds={appliedJobIds}
               />
             )}
 
@@ -251,6 +296,19 @@ function AppContent() {
           item={modalItem.item}
           type={modalItem.type}
           onClose={() => setModalItem(null)}
+          onOpenApplyModal={job => setApplyingJob(job)}
+          isApplied={modalItem.type === 'job' && appliedJobIds.has(modalItem.item.id)}
+        />
+      )}
+
+      {/* Direct 1-Click Job Application Process Modal */}
+      {applyingJob && (
+        <ApplyJobModal
+          job={applyingJob}
+          userProfile={userProfile}
+          onClose={() => setApplyingJob(null)}
+          onApplicationSubmitted={handleApplicationSubmitted}
+          isAlreadyApplied={appliedJobIds.has(applyingJob.id)}
         />
       )}
     </div>

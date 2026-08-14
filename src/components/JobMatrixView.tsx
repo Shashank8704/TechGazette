@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { JobPosting, UserProfile, WorkType } from '../types';
 import { calculateJobMatch } from '../utils/skillMatcher';
-import { Search, Briefcase, MapPin, DollarSign, ExternalLink, CheckCircle2, AlertTriangle, SlidersHorizontal, Building2, Bookmark } from 'lucide-react';
+import { Search, Briefcase, MapPin, DollarSign, ExternalLink, CheckCircle2, AlertTriangle, SlidersHorizontal, Building2, Bookmark, RefreshCw, Radio, Send, CheckCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 interface JobMatrixViewProps {
@@ -11,6 +11,11 @@ interface JobMatrixViewProps {
   onSelectJobForDetail: (job: JobPosting) => void;
   onNavigateToLearning?: (skill: string) => void;
   onUpdateJobsFromLiveSearch?: (newJobs: JobPosting[]) => void;
+  lastIngestionTime?: string | null;
+  onRefreshPipeline?: () => void;
+  isRefreshing?: boolean;
+  onApplyToJob?: (job: JobPosting) => void;
+  appliedJobIds?: Set<string>;
 }
 
 export const JobMatrixView: React.FC<JobMatrixViewProps> = ({
@@ -20,6 +25,11 @@ export const JobMatrixView: React.FC<JobMatrixViewProps> = ({
   onSelectJobForDetail,
   onNavigateToLearning,
   onUpdateJobsFromLiveSearch,
+  lastIngestionTime,
+  onRefreshPipeline,
+  isRefreshing,
+  onApplyToJob,
+  appliedJobIds = new Set(),
 }) => {
   const { toggleSaveJob, isJobSaved } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
@@ -30,6 +40,10 @@ export const JobMatrixView: React.FC<JobMatrixViewProps> = ({
   // Live Google Search Grounding state
   const [isSearchingGoogle, setIsSearchingGoogle] = useState(false);
   const [googleSearchNotice, setGoogleSearchNotice] = useState<string | null>(null);
+
+  const formattedSyncTime = lastIngestionTime 
+    ? new Date(lastIngestionTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+    : 'Just now';
 
   const handleSearchFresherJobsWithGoogle = async () => {
     setIsSearchingGoogle(true);
@@ -100,6 +114,39 @@ export const JobMatrixView: React.FC<JobMatrixViewProps> = ({
 
   return (
     <div className="space-y-6 bg-[#F8F7F2] text-[#1a1a1a] p-4 sm:p-6 lg:p-8">
+      {/* Live Automated Ingestion Status & Refresh Bar */}
+      <div className="bg-amber-50 border-2 border-black p-3.5 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="relative flex h-3 w-3">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-3 w-3 bg-amber-600"></span>
+          </span>
+          <div>
+            <div className="flex items-center gap-2 text-xs font-mono font-bold text-black uppercase tracking-wider">
+              <Radio className="h-3.5 w-3.5 text-amber-700 animate-pulse" />
+              <span>Automated 1-Hour Live Job Ingestion Active</span>
+              <span className="bg-amber-200 text-amber-900 px-2 py-0.5 rounded-xs text-[10px] font-bold">
+                {jobs.length} Active Job Listings
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-700 font-serif">
+              Syncing Google Jobs (Semiconductor/ECE, Software/IT, AI/ML) & Corporate HR Feeds · Last Synced: <span className="font-bold text-black">{formattedSyncTime}</span>
+            </p>
+          </div>
+        </div>
+
+        {onRefreshPipeline && (
+          <button
+            onClick={onRefreshPipeline}
+            disabled={isRefreshing}
+            className="flex items-center gap-2 bg-black text-[#F8F7F2] hover:bg-slate-800 disabled:opacity-50 text-xs font-mono font-bold px-3.5 py-2 border border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all active:translate-x-0.5 active:translate-y-0.5 cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-yellow-400' : ''}`} />
+            <span>{isRefreshing ? 'Syncing Live Jobs...' : 'Force Fetch Fresh Jobs'}</span>
+          </button>
+        )}
+      </div>
+
       {/* Header Banner & Controls */}
       <div className="bg-black text-[#F8F7F2] p-6 border border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -402,16 +449,27 @@ export const JobMatrixView: React.FC<JobMatrixViewProps> = ({
                       View Details
                     </button>
 
-                    {/* Primary Origin CTA Button */}
-                    <a
-                      href={job.originUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 bg-black text-[#F8F7F2] border border-black px-3.5 py-1 text-xs font-bold uppercase tracking-wider shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-[#333] transition-all"
+                    {/* Direct 1-Click Application CTA Button */}
+                    <button
+                      onClick={() => onApplyToJob ? onApplyToJob(job) : onSelectJobForDetail(job)}
+                      className={`inline-flex items-center gap-1.5 border border-black px-3.5 py-1 text-xs font-bold uppercase tracking-wider shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all cursor-pointer ${
+                        appliedJobIds.has(job.id)
+                          ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                          : 'bg-black text-[#F8F7F2] hover:bg-[#333]'
+                      }`}
                     >
-                      <span>Apply on Portal ({job.company.split(' ')[0]})</span>
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
+                      {appliedJobIds.has(job.id) ? (
+                        <>
+                          <CheckCircle className="h-3.5 w-3.5" />
+                          <span>Applied ✓</span>
+                        </>
+                      ) : (
+                        <>
+                          <Send className="h-3.5 w-3.5" />
+                          <span>Apply Directly</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
               </article>

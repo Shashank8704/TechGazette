@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { NewsArticle } from '../types';
-import { ExternalLink, Sparkles, Clock, BookOpen } from 'lucide-react';
+import { ExternalLink, Sparkles, Clock, BookOpen, RefreshCw, Radio } from 'lucide-react';
 
 interface NewspaperViewProps {
   articles: NewsArticle[];
   onSelectArticleForSummary: (article: NewsArticle) => void;
   onRefreshPipeline: () => void;
   isRefreshing: boolean;
+  lastIngestionTime?: string | null;
 }
 
 export const NewspaperView: React.FC<NewspaperViewProps> = ({
@@ -14,6 +15,7 @@ export const NewspaperView: React.FC<NewspaperViewProps> = ({
   onSelectArticleForSummary,
   onRefreshPipeline,
   isRefreshing,
+  lastIngestionTime,
 }) => {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
 
@@ -24,8 +26,43 @@ export const NewspaperView: React.FC<NewspaperViewProps> = ({
     ? secondaryArticles.filter(a => a.tags.includes(selectedTag) || a.domain === selectedTag)
     : secondaryArticles;
 
+  const formattedSyncTime = lastIngestionTime 
+    ? new Date(lastIngestionTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+    : 'Just now';
+
   return (
     <div className="space-y-6 bg-[#F8F7F2] text-[#1a1a1a] p-4 sm:p-6 lg:p-8">
+      {/* Live Automated Ingestion Status & Refresh Bar */}
+      <div className="bg-emerald-50 border-2 border-black p-3.5 shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="relative flex h-3 w-3">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-600"></span>
+          </span>
+          <div>
+            <div className="flex items-center gap-2 text-xs font-mono font-bold text-black uppercase tracking-wider">
+              <Radio className="h-3.5 w-3.5 text-emerald-700 animate-pulse" />
+              <span>Automated 1-Hour Live Feed Active</span>
+              <span className="bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded-xs text-[10px] font-bold">
+                {articles.length} Live Items
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-700 font-serif">
+              Syncing Google News (ECE/VLSI/IT/AI), Hacker News, TechCrunch & Ars Technica · Last Synced: <span className="font-bold text-black">{formattedSyncTime}</span>
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={onRefreshPipeline}
+          disabled={isRefreshing}
+          className="flex items-center gap-2 bg-black text-[#F8F7F2] hover:bg-slate-800 disabled:opacity-50 text-xs font-mono font-bold px-3.5 py-2 border border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all active:translate-x-0.5 active:translate-y-0.5 cursor-pointer"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-yellow-400' : ''}`} />
+          <span>{isRefreshing ? 'Fetching Fresh RSS...' : 'Force Fetch Fresh Feed'}</span>
+        </button>
+      </div>
+
       {/* Front Page Lead Banner / Headline Edition */}
       <div className="border-b border-black pb-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
